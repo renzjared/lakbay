@@ -28,6 +28,7 @@ export function switchView(viewName, options = {}) {
     window.lakbayOpenTripInvitePrompt?.(activeTrip);
     return;
   }
+  if (viewName === 'secret-santa' && (!activeTrip || !isTripMember || activeUserRole === 'viewer')) return false;
   if (viewName === 'settings' && activeUserRole === 'viewer') return;
   if (viewName === 'profile' && currentView !== 'profile') profileReturnView = currentView;
   document.dispatchEvent(new CustomEvent('lakbay:view-changing', { detail: { from: currentView, to: viewName } }));
@@ -60,7 +61,7 @@ export function switchView(viewName, options = {}) {
   if (viewName === 'notes') renderNotes();
   if (viewName === 'splitter') renderSplitter();
   if (viewName === 'hub') renderHub();
-  const labels = { trips: 'Overview', days: 'Itinerary', day: 'Itinerary', food: 'Food', splitter: 'Budget', forum: 'Forum', settings: 'Trip settings', profile: 'My profile', notes: 'Notes', hub: 'Travel guide' };
+  const labels = { trips: 'Overview', days: 'Itinerary', day: 'Itinerary', food: 'Food', splitter: 'Budget', forum: 'Forum', 'secret-santa': 'Secret Santa', settings: 'Trip settings', profile: 'My profile', notes: 'Notes', hub: 'Travel guide' };
   document.querySelectorAll('#workspace-breadcrumb, #desktop-workspace-breadcrumb').forEach(crumb => { crumb.textContent = labels[viewName] || 'Overview'; });
   if (viewName === 'profile') document.dispatchEvent(new Event('lakbay:profile-opened'));
   document.querySelectorAll('.global-nav-btn, .global-nav-mobile').forEach(btn => {
