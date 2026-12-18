@@ -1923,6 +1923,7 @@ h3 {
 .pending-person-new{width:100%;min-height:44px}
 .method-card-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}.method-card-copy small{overflow-wrap:anywhere}
 .payment-qr-link{display:flex;align-items:center;gap:7px;color:var(--green,#58a700);font-size:12px;font-weight:800;text-decoration:none}
+.button.payment-qr-link,button.payment-qr-link{padding:0;border:0;background:transparent;cursor:pointer}
 .payment-qr-link img{width:48px;height:48px;object-fit:cover;border:1px solid var(--line,#dfe6dc);border-radius:9px}
 #add-payment-method:disabled{opacity:.58;cursor:not-allowed;box-shadow:none}
 .theme-dark .pending-person-mark,.theme-dark .pending-person-avatar{background:#344238;color:#d6edcc}
@@ -2062,3 +2063,9 @@ h3 {
 .theme-dark .recipe-card-serving-control{border-color:#374039;color:#b4c0b5}
 .theme-dark .recipe-card-serving-control button{border-color:#465149;background:#1b221d;color:#edf3ea}
 .theme-dark .recipe-card-serving-control button:hover{border-color:#6da95a;background:#2a3a2c;color:#c9edbd}
+.qr-image-viewer{z-index:1500;padding:20px}
+.qr-image-viewer-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;width:min(760px,100%);max-height:calc(100vh - 40px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--surface,#fff);box-shadow:0 24px 80px #0003}
+.qr-image-viewer-card h2{align-self:flex-start;margin:0;padding-right:42px;color:var(--ink);font:800 20px Nunito,sans-serif;overflow-wrap:anywhere}
+.qr-image-viewer-card img{display:block;max-width:100%;max-height:calc(100vh - 150px);object-fit:contain;border-radius:10px;background:#fff}
+.theme-dark .qr-image-viewer-card{border-color:#465149;background:#222a24}
+@media(max-width:560px){.qr-image-viewer{padding:12px}.qr-image-viewer-card{max-height:calc(100vh - 24px);padding:18px}.qr-image-viewer-card img{max-height:calc(100vh - 130px)}}

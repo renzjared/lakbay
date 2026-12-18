@@ -5,7 +5,8 @@ import { switchView, returnFromProfile, showToast } from './ui.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const safeWebUrl = value => { try { const raw=String(value||'').trim(); if(!/^https?:\/\//i.test(raw))return ''; const url=new URL(raw); return ['http:','https:'].includes(url.protocol)?safe(url.href):'' } catch { return '' } };
+const rawWebUrl = value => { try { const raw=String(value||'').trim(); if(!/^https?:\/\//i.test(raw))return ''; const url=new URL(raw); return ['http:','https:'].includes(url.protocol)?url.href:'' } catch { return '' } };
+const safeWebUrl = value => safe(rawWebUrl(value));
 const money = n => new Intl.NumberFormat('en-PH', { style:'currency', currency:'PHP' }).format(Number(n) || 0);
 const currentForumAuthor = () => {
   const meta = currentUser?.user_metadata || {};
@@ -1073,18 +1074,61 @@ function renderGroceryList() {
   $('#shopping-trip-count').textContent=String(history.length);$('#shopping-trip-history').innerHTML=historyMarkup;
   $('#shopping-trip-count-details').textContent=String(history.length);$('#shopping-trip-history-details').innerHTML=historyMarkup;
 }
-function exportGroceryListPDF(){
-  const list=aggregateGroceries(),tripName=safe(activeTrip?.destination||'Trip grocery list'),generated=new Date().toLocaleDateString('en-PH',{year:'numeric',month:'long',day:'numeric'});
-  const estimated=list.reduce((sum,item)=>sum+item.estimatedCost,0),remaining=list.reduce((sum,item)=>sum+item.remainingCost,0);
-  const rows=list.length?list.map(item=>`<tr class="${item.remaining<=.000001?'complete':''}"><td>${safe(item.name)}</td><td class="number">${formatQuantity(item.quantity)} ${safe(item.unit)}</td><td class="number">${formatQuantity(item.purchasedQuantity)} / ${formatQuantity(item.quantity)} ${safe(item.unit)}</td><td class="number">${money(item.estimatedCost)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No ingredients in this grocery list.</td></tr>';
-  const printWindow=window.open('','_blank');
-  if(!printWindow){showToast('Allow pop-ups to export the grocery list as a PDF.','error');return}
-  printWindow.document.open();
-  printWindow.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Grocery list - ${tripName}</title><style>
-    @page{size:A4 portrait;margin:16mm}*{box-sizing:border-box}body{margin:0;color:#26342a;font:10.5pt/1.45 Arial,Helvetica,sans-serif}header{padding-bottom:16px;border-bottom:2px solid #5a9b38}h1{margin:0 0 4px;font-size:23pt;letter-spacing:-.4px}header p{margin:0;color:#657367;font-size:10pt}.generated{margin-top:10px;color:#758176;font-size:9pt}.summary{display:flex;gap:12px;margin:18px 0 20px}.summary div{flex:1;padding:12px 14px;border:1px solid #dbe4d8;border-radius:9px;background:#f5f8f3}.summary small,.summary strong{display:block}.summary small{margin-bottom:5px;color:#667466;font-size:8.5pt}.summary strong{font-size:14pt;font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}th{padding:9px 8px;background:#eaf2e6;color:#334634;text-align:left;font-size:9pt}td{padding:9px 8px;border-bottom:1px solid #e3e9e0;vertical-align:top;overflow-wrap:anywhere}th:first-child{width:40%}th:nth-child(2){width:18%}th:nth-child(3){width:25%}th:nth-child(4){width:17%;text-align:right}.number{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.complete td{color:#899389}.complete td:first-child{text-decoration:line-through}.empty{text-align:center;color:#778277;padding:24px}.footnote{margin-top:12px;color:#758176;font-size:8.5pt}@media print{tr{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-  </style></head><body><header><h1>Grocery list</h1><p>${tripName}</p><div class="generated">Generated ${generated}</div></header><section class="summary"><div><small>Total estimated cost</small><strong>${money(estimated)}</strong></div><div><small>Remaining estimate</small><strong>${money(remaining)}</strong></div><div><small>Ingredients</small><strong>${list.length}</strong></div></section><table><thead><tr><th>Ingredient</th><th>Needed</th><th>Purchased</th><th>Estimated cost</th></tr></thead><tbody>${rows}</tbody></table><p class="footnote">Purchased quantities are shown as purchased / needed. Estimated costs use the trip’s current ingredient prices.</p></body></html>`);
-  printWindow.document.close();
-  setTimeout(()=>{printWindow.focus();printWindow.print()},300);
+async function exportGroceryListPDF(){
+  showToast('Preparing your grocery list PDF…');
+  await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+  try{
+    const list=aggregateGroceries(),tripName=activeTrip?.destination||'Trip grocery list',generated=new Date().toLocaleDateString('en-PH',{year:'numeric',month:'long',day:'numeric'});
+    const estimated=list.reduce((sum,item)=>sum+item.estimatedCost,0),remaining=list.reduce((sum,item)=>sum+item.remainingCost,0);
+    const pageWidth=794,pageHeight=1123,margin=56,tableWidth=pageWidth-margin*2,columnWidths=[306,104,162,110],scale=2.5;
+    const measureCanvas=document.createElement('canvas'),measure=measureCanvas.getContext('2d');if(!measure)throw new Error('Canvas export is unavailable in this browser.');
+    const wrapText=(value,maxWidth,maxLines=3)=>{
+      const words=String(value||'').trim().split(/\s+/).filter(Boolean),lines=[];let line='';
+      for(const word of words){const candidate=line?`${line} ${word}`:word;if(measure.measureText(candidate).width<=maxWidth){line=candidate;continue}if(line)lines.push(line);line=word;if(measure.measureText(line).width>maxWidth){let piece='';for(const char of line){if(piece&&measure.measureText(piece+char).width>maxWidth){lines.push(piece);piece=char}else piece+=char}line=piece}}
+      if(line)lines.push(line);if(lines.length>maxLines){lines.length=maxLines;let last=lines[maxLines-1];while(last&&measure.measureText(`${last}…`).width>maxWidth)last=last.slice(0,-1);lines[maxLines-1]=`${last}…`}return lines.length?lines:[''];
+    };
+    measure.font='700 14px Arial';
+    const rows=list.map(item=>{const lines=wrapText(item.name,columnWidths[0]-20);return {item,lines,height:Math.max(48,lines.length*18+20)}});
+    const pages=[[]];let used=0,capacity=1050-(250+38);
+    for(const row of rows){if(used&&used+row.height>capacity){pages.push([]);used=0;capacity=1050-(180+38)}pages[pages.length-1].push(row);used+=row.height}
+    if(!pages.length)pages.push([]);
+    const jpegPages=[];
+    for(let pageIndex=0;pageIndex<pages.length;pageIndex++){
+      const canvas=document.createElement('canvas');canvas.width=Math.round(pageWidth*scale);canvas.height=Math.round(pageHeight*scale);
+      const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Canvas export is unavailable in this browser.');ctx.scale(scale,scale);ctx.fillStyle='#fff';ctx.fillRect(0,0,pageWidth,pageHeight);
+      ctx.fillStyle='#25372a';ctx.font='700 28px Arial';ctx.fillText(pageIndex?'Grocery list (continued)':'Grocery list',margin,88);
+      ctx.fillStyle='#4c684f';ctx.font='600 17px Arial';ctx.fillText(tripName,margin,119,pageWidth-margin*2);
+      ctx.fillStyle='#788579';ctx.font='12px Arial';ctx.fillText(`Generated ${generated}`,margin,144);
+      ctx.strokeStyle='#67a848';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(margin,160);ctx.lineTo(pageWidth-margin,160);ctx.stroke();
+      let tableTop;
+      if(pageIndex===0){
+        const gap=12,boxWidth=(tableWidth-gap*2)/3,boxY=177,boxH=57;
+        [[`Total estimated cost`,money(estimated)],[`Remaining estimate`,money(remaining)],[`Ingredients`,String(list.length)]].forEach((pair,index)=>{const x=margin+index*(boxWidth+gap);ctx.fillStyle='#f4f8f1';ctx.strokeStyle='#d9e4d6';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(x,boxY,boxWidth,boxH,8);ctx.fill();ctx.stroke();ctx.fillStyle='#718071';ctx.font='11px Arial';ctx.fillText(pair[0],x+12,boxY+20);ctx.fillStyle='#25372a';ctx.font='700 16px Arial';ctx.fillText(pair[1],x+12,boxY+44,boxWidth-24)});tableTop=250;
+      }else tableTop=180;
+      const headerH=38;ctx.fillStyle='#eaf2e6';ctx.fillRect(margin,tableTop,tableWidth,headerH);ctx.strokeStyle='#dce6d9';ctx.lineWidth=1;ctx.strokeRect(margin,tableTop,tableWidth,headerH);
+      const headers=['Ingredient','Needed','Purchased','Estimated cost'];let x=margin;
+      headers.forEach((text,index)=>{ctx.fillStyle='#344936';ctx.font='700 12px Arial';ctx.textAlign=index===3?'right':'left';const cellX=index===3?x+columnWidths[index]-9:x+9;ctx.fillText(text,cellX,tableTop+24);x+=columnWidths[index]});
+      let y=tableTop+headerH;
+      if(!pages[pageIndex].length){ctx.fillStyle='#fff';ctx.fillRect(margin,y,tableWidth,54);ctx.strokeStyle='#e3e9e0';ctx.strokeRect(margin,y,tableWidth,54);ctx.fillStyle='#778277';ctx.font='13px Arial';ctx.textAlign='center';ctx.fillText('No ingredients in this grocery list.',pageWidth/2,y+32)}
+      for(const row of pages[pageIndex]){
+        const {item,lines,height}=row,complete=item.remaining<=.000001;ctx.fillStyle=complete?'#f7f8f6':'#fff';ctx.fillRect(margin,y,tableWidth,height);ctx.strokeStyle='#e3e9e0';ctx.strokeRect(margin,y,tableWidth,height);
+        ctx.fillStyle=complete?'#899389':'#26342a';ctx.font='700 13px Arial';ctx.textAlign='left';lines.forEach((line,index)=>ctx.fillText(line,margin+10,y+23+index*18));
+        const needed=`${formatQuantity(item.quantity)} ${item.unit||''}`.trim(),purchased=`${formatQuantity(item.purchasedQuantity)} / ${formatQuantity(item.quantity)} ${item.unit||''}`.trim();
+        ctx.fillStyle=complete?'#899389':'#475649';ctx.font='12px Arial';let cellX=margin+columnWidths[0];
+        ctx.textAlign='right';ctx.fillText(needed,cellX+columnWidths[1]-9,y+height/2+4,columnWidths[1]-16);cellX+=columnWidths[1];ctx.fillText(purchased,cellX+columnWidths[2]-9,y+height/2+4,columnWidths[2]-16);cellX+=columnWidths[2];ctx.font='700 12px Arial';ctx.fillStyle='#26342a';ctx.fillText(money(item.estimatedCost),cellX+columnWidths[3]-9,y+height/2+4,columnWidths[3]-16);y+=height;
+      }
+      ctx.textAlign='right';ctx.fillStyle='#788579';ctx.font='10px Arial';ctx.fillText(`Page ${pageIndex+1} of ${pages.length}`,pageWidth-margin,pageHeight-30);
+      const base64=canvas.toDataURL('image/jpeg',.94).split(',')[1],binary=atob(base64),jpeg=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)jpeg[i]=binary.charCodeAt(i);jpegPages.push(jpeg);
+    }
+    const encoder=new TextEncoder(),ascii=value=>encoder.encode(value),objectBodies=[];
+    objectBodies[1]=ascii('<< /Type /Catalog /Pages 2 0 R >>');
+    const kids=pages.map((_,i)=>`${3+i*3} 0 R`).join(' ');objectBodies[2]=ascii(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+    jpegPages.forEach((jpeg,i)=>{const pageId=3+i*3,contentId=pageId+1,imageId=pageId+2;objectBodies[pageId]=ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);const content=ascii('q 595 0 0 842 0 0 cm /Im0 Do Q');objectBodies[contentId]=ascii(`<< /Length ${content.length} >>\nstream\n${new TextDecoder().decode(content)}\nendstream`);objectBodies[imageId]={jpeg,width:Math.round(pageWidth*scale),height:Math.round(pageHeight*scale)}});
+    const chunks=[],offsets=[0];let byteCount=0;const append=bytes=>{chunks.push(bytes);byteCount+=bytes.length};append(ascii('%PDF-1.4\n% Lakbay grocery export\n'));
+    for(let id=1;id<objectBodies.length;id++){offsets[id]=byteCount;append(ascii(`${id} 0 obj\n`));const body=objectBodies[id];if(body?.jpeg){append(ascii(`<< /Type /XObject /Subtype /Image /Width ${body.width} /Height ${body.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${body.jpeg.length} >>\nstream\n`));append(body.jpeg);append(ascii('\nendstream'))}else append(body);append(ascii('\nendobj\n'))}
+    const xrefOffset=byteCount;append(ascii(`xref\n0 ${objectBodies.length}\n0000000000 65535 f \n`));for(let id=1;id<objectBodies.length;id++)append(ascii(`${String(offsets[id]).padStart(10,'0')} 00000 n \n`));append(ascii(`trailer\n<< /Size ${objectBodies.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`));
+    const blob=new Blob(chunks,{type:'application/pdf'}),url=URL.createObjectURL(blob),link=document.createElement('a'),slug=String(activeTrip?.destination||'trip').normalize('NFKD').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'trip';link.href=url;link.download=`${slug}-grocery-list.pdf`;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);showToast('Your grocery list PDF is downloading.');
+  }catch(error){console.error('Could not export grocery list PDF.',error);showToast(error.message||'Could not export the grocery list PDF.')}
 }
 function formatQuantity(value){return Number(value||0).toLocaleString('en-PH',{maximumFractionDigits:3})}
 async function openShoppingTripModal(){
@@ -1403,7 +1447,7 @@ function mountSecretSantaActions(){$('#secret-santa-draw')?.addEventListener('cl
 function paymentOwnerId(){return String(currentUser?.id||'local-user')}
 function effectiveMethodOwner(method){return String(method?.owner_id||activeTrip?.owner_id||'local-user')}
 let editingPaymentMethodIndex=null;
-function renderPaymentMethodCards(methods){return methods.map((x,i)=>{const qr=safeWebUrl(x.qr),mine=!useSupabase||effectiveMethodOwner(x)===paymentOwnerId();return `<article class="method-card"><span class="method-rank">${i+1}</span><div class="method-card-copy"><b>${safe(x.mode)} · ${safe(x.name)}</b><small>${safe(x.number||'Contact the account holder')}${x.owner_name?` · ${safe(x.owner_name)}`:''}</small></div>${qr?`<a class="payment-qr-link" href="${qr}" target="_blank" rel="noopener"><img src="${qr}" alt="${safe(x.mode)} QR code"><span>View QR</span></a>`:''}${mine?`<div class="method-actions"><button type="button" class="light-button" data-edit-method="${i}">Edit</button><button type="button" class="member-remove" data-remove-method="${i}" aria-label="Remove ${safe(x.mode)} payment method">×</button></div>`:''}</article>`}).join('')}
+function renderPaymentMethodCards(methods){return methods.map((x,i)=>{const qr=safeWebUrl(x.qr),mine=!useSupabase||effectiveMethodOwner(x)===paymentOwnerId();return `<article class="method-card"><span class="method-rank">${i+1}</span><div class="method-card-copy"><b>${safe(x.mode)} · ${safe(x.name)}</b><small>${safe(x.number||'Contact the account holder')}${x.owner_name?` · ${safe(x.owner_name)}`:''}</small></div>${qr?`<button type="button" class="payment-qr-link" data-view-qr="${qr}" data-qr-label="${safe(x.mode)} · ${safe(x.name)}"><img src="${qr}" alt="${safe(x.mode)} QR code"><span>View QR</span></button>`:''}${mine?`<div class="method-actions"><button type="button" class="light-button" data-edit-method="${i}">Edit</button><button type="button" class="member-remove" data-remove-method="${i}" aria-label="Remove ${safe(x.mode)} payment method">×</button></div>`:''}</article>`}).join('')}
 function myPaymentMethods(){return (readTripData('methods',[])||[]).filter(method=>effectiveMethodOwner(method)===paymentOwnerId())}
 function openPaymentMethodModal(index=null){editingPaymentMethodIndex=Number.isInteger(index)?index:null;const form=$('#payment-method-form');form?.reset();const item=editingPaymentMethodIndex===null?null:(readTripData('methods',[])||[])[editingPaymentMethodIndex];if(item&&effectiveMethodOwner(item)!==paymentOwnerId())return;$('#payment-modal-title').textContent=item?'Edit payment method':'Add payment method';form?.querySelector('[type="submit"]')?.replaceChildren(document.createTextNode(item?'Save changes':'Save method'));if(form&&item){form.elements.mode.value=item.mode||'';form.elements.name.value=item.name||'';form.elements.number.value=item.number||'';form.elements.qr.value=item.qr||''}openModal('payment-method-modal')}
 
@@ -1425,7 +1469,7 @@ function mountSettings(){
   $('#add-person-btn')?.addEventListener('click',()=>openModal('guest-modal'));
   $('#add-group-btn')?.addEventListener('click',()=>openGroupModal());
   $('#add-payment-method')?.addEventListener('click',()=>{if(myPaymentMethods().length>=5)return alert('You can add up to five payment methods to this trip.');openPaymentMethodModal()});
-  document.addEventListener('click',event=>{const edit=event.target.closest('[data-edit-method]');if(edit)openPaymentMethodModal(Number(edit.dataset.editMethod))});
+  document.addEventListener('click',event=>{const qr=event.target.closest('[data-view-qr]');if(qr){event.preventDefault();openQrViewer(qr.dataset.viewQr,qr.dataset.qrLabel);return}const edit=event.target.closest('[data-edit-method]');if(edit)openPaymentMethodModal(Number(edit.dataset.editMethod))});
   $('#copy-trip-link')?.addEventListener('click',()=>{navigator.clipboard?.writeText(location.origin+location.pathname+'?invite='+activeTrip?.id);});
   $('#payment-method-form')?.addEventListener('submit',e=>{e.preventDefault();const form=e.currentTarget,data=new FormData(form),methods=readTripData('methods',[]),editing=editingPaymentMethodIndex!==null;const existing=editing?methods[editingPaymentMethodIndex]:null;if(editing&&(!existing||effectiveMethodOwner(existing)!==paymentOwnerId()))return;if(!editing&&myPaymentMethods().length>=5){alert('You can add up to five payment methods to this trip.');return}const method={...(existing||{}),id:existing?.id||crypto.randomUUID(),owner_id:existing?.owner_id||paymentOwnerId(),owner_name:existing?.owner_name||currentForumAuthor(),mode:String(data.get('mode')),name:String(data.get('name')).trim(),number:String(data.get('number')).trim(),qr:String(data.get('qr')).trim()};if(editing)methods[editingPaymentMethodIndex]=method;else methods.push(method);writeTripData('methods',methods);editingPaymentMethodIndex=null;form.reset();closeModal('payment-method-modal');renderSettings()});
   $('#guest-form')?.addEventListener('submit',e=>{e.preventDefault();const form=e.currentTarget,name=new FormData(form).get('name').toString().trim();if(!name)return;const people=readTripData('people',[]);people.push({id:`guest-${crypto.randomUUID()}`,name,guest:true});tripPeopleCache=[];writeTripData('people',people);form.reset();closeModal('guest-modal');renderSettings()});
@@ -1488,6 +1532,13 @@ async function loadTripPeople(){
 }
 function openModal(id){const modal=$(`#${id}`);modal?.classList.remove('hidden');modal?.querySelector('input:not([type="hidden"]),select,textarea,button:not(.modal-x):not([data-dismiss-modal])')?.focus()}
 function closeModal(id){$(`#${id}`)?.classList.add('hidden')}
+function openQrViewer(url,label='Payment QR code'){
+  const imageUrl=rawWebUrl(url);if(!imageUrl)return;
+  if(!$('#qr-image-viewer'))document.body.insertAdjacentHTML('beforeend','<div id="qr-image-viewer" class="lakbay-modal-backdrop qr-image-viewer hidden" data-close-modal><section class="qr-image-viewer-card" role="dialog" aria-modal="true" aria-labelledby="qr-image-viewer-title"><button type="button" class="modal-x" data-dismiss-modal aria-label="Close QR viewer">×</button><h2 id="qr-image-viewer-title">Payment QR code</h2><img id="qr-image-viewer-image" alt="Payment QR code"></section></div>');
+  $('#qr-image-viewer-title').textContent=label||'Payment QR code';
+  const image=$('#qr-image-viewer-image');image.src=imageUrl;image.alt=`${label||'Payment'} QR code`;
+  openModal('qr-image-viewer');
+}
 function mountModalDismissal(){document.addEventListener('click',e=>{const close=e.target.closest('[data-dismiss-modal]');if(close){closeModal(close.closest('.lakbay-modal-backdrop')?.id);return}if(e.target.matches('[data-close-modal]')){if(e.target.id==='expense-backdrop')$('#close-expense-btn')?.click();else closeModal(e.target.id);return}if(e.target.id==='modal-backdrop')$('#close-modal-btn')?.click();else if(e.target.id==='day-backdrop')$('#close-day-btn')?.click();else if(e.target.id==='activity-backdrop')$('#close-act-btn')?.click();else if(e.target.id==='note-backdrop')$('#close-note-btn')?.click();else if(e.target.id==='share-backdrop')$('#close-share-btn')?.click();else if(e.target.id==='expense-backdrop')$('#close-expense-btn')?.click();else if(e.target.id==='invite-popup-backdrop')$('#decline-invite-btn')?.click();else if(e.target.id==='join-trip-modal')$('#close-join-modal')?.click();else if(e.target.id==='thread-composer')e.target.classList.add('hidden')})}
 function normalizeGroups(items){return (Array.isArray(items)?items:[]).map((item,index)=>typeof item==='string'?{id:`legacy-${index}-${item}`,name:item,members:[]}:{...item,id:item.id||`group-${index}`,name:item.name||'Group',members:Array.isArray(item.members)?item.members:[]})}
 function tripPeople(){if(tripPeopleCache.length)return tripPeopleCache;const guests=(readTripData('people',[])||[]).map((person,index)=>({id:String(person.id||`guest-${index}-${person.name}`),name:person.name||'Guest',avatar:person.avatar||'',guest:true})),departed=(readTripData('departed_members',[])||[]).map(person=>({id:String(person.user_id||person.id||''),name:person.name||'Former member',avatar:person.avatar||'',guest:false,left:true})).filter(person=>person.id);const ownName=currentUser?.user_metadata?.display_name||currentUser?.user_metadata?.full_name||currentUser?.user_metadata?.username||'You';return [{id:String(currentUser?.id||(!useSupabase?'me':'self')),name:ownName,guest:false},...guests,...departed]}
@@ -1598,7 +1649,7 @@ async function openMyPayModal(){
   const methods=readTripData('methods',[]);
   $('#my-pay-content').innerHTML=owing.length?`<div class="my-pay-list">${owing.map(item=>{
     const person=users.find(user=>String(user.id)===item.to),personMethods=methods.filter(method=>effectiveMethodOwner(method)===item.to);
-    const paymentDetails=personMethods.length?personMethods.map(method=>{const qr=safeWebUrl(method.qr);return `<div class="my-pay-method"><div><strong>${safe(method.mode||'Payment method')} · ${safe(method.name||person?.name||'')}</strong><small>${safe(method.number||'Contact the account holder')}${method.owner_name?` · ${safe(method.owner_name)}`:''}</small></div>${qr?`<a class="light-button my-pay-qr" href="${qr}" target="_blank" rel="noopener">View QR</a>`:''}</div>`}).join(''):'<div class="empty-note">No payment details have been shared yet.</div>';
+    const paymentDetails=personMethods.length?personMethods.map(method=>{const qr=safeWebUrl(method.qr);return `<div class="my-pay-method"><div><strong>${safe(method.mode||'Payment method')} · ${safe(method.name||person?.name||'')}</strong><small>${safe(method.number||'Contact the account holder')}${method.owner_name?` · ${safe(method.owner_name)}`:''}</small></div>${qr?`<button type="button" class="light-button my-pay-qr" data-view-qr="${qr}" data-qr-label="${safe(method.mode||'Payment method')} · ${safe(method.name||person?.name||'')}">View QR</button>`:''}</div>`}).join(''):'<div class="empty-note">No payment details have been shared yet.</div>';
     return `<article class="my-pay-person"><div class="my-pay-person-head"><div><h3>${safe(person?.name||'Trip member')}</h3><p>You owe <strong>${money(item.amount)}</strong></p></div><button type="button" class="action-button" data-log-my-payment="${safe(item.to)}" data-amount="${item.amount.toFixed(2)}">Log payment</button></div><div class="my-pay-methods">${paymentDetails}</div></article>`;
   }).join('')}</div>`:'<div class="empty-note my-pay-settled">You have no outstanding balances to pay.</div>';
   openModal('my-pay-modal');
