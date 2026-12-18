@@ -68,16 +68,28 @@ export function initStorage() {
 
 export async function getTrips() {
   if (useSupabase) {
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
     if (!user) return []; 
-    const { data: profile } = await supabase.from('profiles').select('username').eq('id', user.id).single();
-    
-    const { data: ownedTrips } = await supabase.from('trips').select('*').eq('owner_id', user.id);
-    let memberQuery = `user_id.eq.${user.id}`;
-    if (profile && profile.username) memberQuery += `,pending_username.ilike.${profile.username}`;
-
-    const { data: sharedData } = await supabase.from('trip_members').select('trips(*)').or(memberQuery);
-    const sharedTrips = (sharedData || []).map(row => row.trips).filter(trip => trip !== null);
+    const [{ data: profile, error: profileError }, { data: ownedTrips, error: ownedError }, { data: memberRows, error: memberError }] = await Promise.all([
+      supabase.from('profiles').select('username').eq('id', user.id).maybeSingle(),
+      supabase.from('trips').select('*').eq('owner_id', user.id),
+      supabase.from('trip_members').select('trips(*)').eq('user_id', user.id)
+    ]);
+    // A missing profile row is normal for newly authenticated users. Other
+    // failures must not be reported as a legitimate empty trip list.
+    if (profileError && profileError.code !== 'PGRST116') throw profileError;
+    if (ownedError) throw ownedError;
+    if (memberError) throw memberError;
+    let sharedData = memberRows || [];
+    if (profile?.username) {
+      const { data: pendingRows, error: pendingError } = await supabase
+        .from('trip_members').select('trips(*)')
+        .ilike('pending_username', profile.username);
+      if (pendingError) throw pendingError;
+      sharedData = [...sharedData, ...(pendingRows || [])];
+    }
+    const sharedTrips = sharedData.map(row => row.trips).filter(trip => trip !== null);
 
     const allTrips = [...(ownedTrips || []), ...sharedTrips].map(hydrateTrip);
     return Array.from(new Map(allTrips.map(item => [item.id, item])).values()).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
