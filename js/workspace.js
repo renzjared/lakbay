@@ -1054,8 +1054,8 @@ function renderRecipeCookOptions() {
   $('#recipe-cook-options').innerHTML = people.filter(person => person.name.toLocaleLowerCase().includes(query)).map(person => `<button type="button" class="group-member-option${selectedRecipeCooks.has(person.id) ? ' is-selected' : ''}" data-recipe-cook="${safe(person.id)}"><span class="member-avatar">${safe(person.name[0]?.toUpperCase() || '?')}</span><span>${safe(person.name)}</span><span class="member-check">${selectedRecipeCooks.has(person.id) ? '✓' : '＋'}</span></button>`).join('') || '<div class="empty-note">No matching trip members.</div>';
   $('#recipe-cook-selection').onclick = event => { const chip = event.target.closest('[data-remove-cook]'); if (chip) { selectedRecipeCooks.delete(chip.dataset.removeCook); renderRecipeCookOptions(); } };
 }
-function renderRecipeIngredientOptions() {
-  const query = arguments[0] || '', normalizedQuery = String(query).trim().toLocaleLowerCase();
+function renderRecipeIngredientOptions(query = '') {
+  const normalizedQuery = String(query).trim().toLocaleLowerCase();
   const select = $('#recipe-add-ingredient'), status = $('#recipe-ingredient-search-status');
   const ingredients = foodData().ingredients.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
   const matches = ingredients.filter(item => `${item.name || ''} ${item.category || ''} ${item.subcategory || ''}`.toLocaleLowerCase().includes(normalizedQuery));
