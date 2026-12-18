@@ -33,10 +33,18 @@ export async function renderSplitter() {
   const currentUsername = String(discordIdentity.username || metadata.username || metadata.user_name || '').trim();
   tripUsers = currentUser ? [{ id: String(currentUser.id), name: currentUsername || metadata.display_name || metadata.full_name || 'You' }] : [{ id: 'me', name: 'You' }];
   if (useSupabase) {
-    const [{ data: owner }, { data: members }] = await Promise.all([
+    const [{ data: owner }, { data: members, error: membersError }] = await Promise.all([
       supabase.from('profiles').select('id, username').eq('id', activeTrip.owner_id).maybeSingle(),
-      supabase.from('trip_members').select('user_id, pending_username, profiles(id, username)').eq('trip_id', activeTrip.id)
+      supabase.from('trip_members').select('user_id, pending_username').eq('trip_id', activeTrip.id)
     ]);
+    if (membersError) throw membersError;
+    const memberIds = [...new Set((members || []).map(row => String(row.user_id || '')).filter(Boolean))];
+    let profilesById = new Map();
+    if (memberIds.length) {
+      const { data: profiles, error: profilesError } = await supabase.from('profiles').select('id, username').in('id', memberIds);
+      if (profilesError) console.warn('Could not load profile names for the budget.', profilesError);
+      profilesById = new Map((profiles || []).map(profile => [String(profile.id), profile]));
+    }
     const people = [];
     const addPerson = person => { if (person?.id && !people.some(user => String(user.id) === String(person.id))) people.push({ id: String(person.id), name: person.name || 'Trip member' }); };
     if (owner) addPerson({ id: owner.id, name: String(owner.id) === String(currentUser?.id) ? currentUsername || owner.username : owner.username || 'Trip owner' });
@@ -48,7 +56,7 @@ export async function renderSplitter() {
       } catch (error) { console.warn('Could not load public members for expense split.', error); }
     }
     (members || []).forEach(row => {
-      const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+      const profile = profilesById.get(String(row.user_id || ''));
       if (profile) addPerson({ id: profile.id, name: String(profile.id) === String(currentUser?.id) ? currentUsername || profile.username : profile.username });
       else if (row.user_id) addPerson({ id: row.user_id, name: String(row.user_id) === String(currentUser?.id) ? currentUsername || 'You' : 'Trip member' });
     });
