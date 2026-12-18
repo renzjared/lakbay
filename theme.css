@@ -2041,3 +2041,10 @@ h3 {
   .create-trip-actions{gap:7px}
   .create-trip-actions button{padding-inline:12px}
 }
+.food-header-actions{display:flex;align-items:center;gap:10px}
+.food-header-actions button{min-height:44px;padding:10px 16px;font-size:14px}
+.recipe-scale-control{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font-size:14px;font-weight:800}
+.recipe-scale-control input{width:104px;min-height:40px;margin:0;padding:7px 9px;font:inherit;font-variant-numeric:tabular-nums}
+.recipe-multiplier-help{display:block;margin-top:5px;color:var(--muted);font-size:12px;font-weight:500;line-height:1.4}
+.theme-dark .recipe-scale-control input{background:#1b221d;border-color:#465149;color:#edf3ea}
+@media(max-width:760px){#food-view .desktop-shopping-trips-link{display:none!important}.food-header-actions{display:none}}

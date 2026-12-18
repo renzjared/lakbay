@@ -165,6 +165,7 @@ function renderDebts() {
 
 export function initSplitter() {
   document.addEventListener('lakbay:payment-updated', () => { void renderSplitter(); });
+  document.addEventListener('lakbay:expenses-updated', () => { void renderSplitter(); });
   document.addEventListener('lakbay:auth-changed', () => { void renderSplitter(); });
   DOM.selectAll.onclick = () => { DOM.splitList.querySelectorAll('.split-checkbox').forEach(box => { box.checked = true; }); updateExpenseSaveState(); };
   DOM.clearAll.onclick = () => { DOM.splitList.querySelectorAll('.split-checkbox').forEach(box => { box.checked = false; }); updateExpenseSaveState(); };
