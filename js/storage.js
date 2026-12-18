@@ -40,10 +40,16 @@ async function restoreOwnerLocalWorkspace(trip, remoteWorkspace){
   try{
     const {data:{user}}=await supabase.auth.getUser();
     if(!user||String(user.id)!==String(trip.owner_id))return trip;
-    const {error}=await supabase.from('trips').update({workspace_data:merged}).eq('id',trip.id);
+    const base = makeTripSnapshot({ ...trip, workspace_data: remoteWorkspace || {} });
+    const next = { ...base, workspace_data: merged };
+    const { data, error } = await supabase.rpc('save_trip_state_merged', {
+      p_trip_id: trip.id, p_base_state: base, p_next_state: next
+    });
     if(error){console.warn('Could not restore locally cached trip data to Supabase.',error);return trip}
-    trip.workspace_data=merged;
-    trip.expenses=Array.isArray(merged.expenses)?merged.expenses:(trip.expenses||[]);
+    const saved = data?.state || data;
+    Object.assign(trip, saved);
+    trip.expenses=Array.isArray(saved.workspace_data?.expenses)?saved.workspace_data.expenses:(trip.expenses||[]);
+    markTripSaved(trip);
   }catch(error){console.warn('Could not restore locally cached trip data to Supabase.',error)}
   return trip;
 }
@@ -56,7 +62,19 @@ function hydrateTrip(trip) {
   };
   trip.workspace_data = workspace;
   if (!Array.isArray(trip.expenses)) trip.expenses = Array.isArray(workspace.expenses) ? workspace.expenses : [];
+  trip._serverSnapshot = makeTripSnapshot(trip);
   return trip;
+}
+
+function makeTripSnapshot(trip) {
+  return JSON.parse(JSON.stringify({
+    emoji: trip.emoji, destination: trip.destination, days: trip.days || [], notes: trip.notes || [],
+    visibility: trip.visibility, workspace_data: trip.workspace_data || {}
+  }));
+}
+
+export function markTripSaved(trip) {
+  if (trip) trip._serverSnapshot = makeTripSnapshot(trip);
 }
 
 export function initStorage() {
@@ -159,7 +177,9 @@ export async function updateTrip(updatedTrip) {
   if (useSupabase) {
     const workspaceData = {
       ...(updatedTrip.workspace_data || getLocalWorkspaceData(updatedTrip.id)),
-      expenses: Array.isArray(updatedTrip.expenses) ? updatedTrip.expenses : []
+      expenses: Array.isArray(updatedTrip.expenses)
+        ? updatedTrip.expenses
+        : (Array.isArray(updatedTrip.workspace_data?.expenses) ? updatedTrip.workspace_data.expenses : [])
     };
     const values = {
       emoji: updatedTrip.emoji,
@@ -169,23 +189,29 @@ export async function updateTrip(updatedTrip) {
       visibility: updatedTrip.visibility,
       workspace_data: workspaceData
     };
-    const { workspace_data, ...legacyValues } = values;
-    let { error } = await supabase.from('trips').update(values).eq('id', updatedTrip.id);
-
-    // Keep older databases usable if the workspace_data migration has not been applied.
-    if (error && /workspace_data/i.test(error.message || '')) {
-      const retry = await supabase.from('trips').update(legacyValues).eq('id', updatedTrip.id);
-      error = retry.error;
-      if (!error) localStorage.setItem(`lakbay_${updatedTrip.id}_workspace_data`, JSON.stringify(workspace_data));
-    }
-    
+    const base = updatedTrip._serverSnapshot || makeTripSnapshot({ ...updatedTrip, workspace_data: getLocalWorkspaceData(updatedTrip.id) });
+    const { data, error } = await supabase.rpc('save_trip_state_merged', {
+      p_trip_id: updatedTrip.id,
+      p_base_state: base,
+      p_next_state: values
+    });
     if (error) {
       console.error('Could not save trip.', error);
-      alert(`Could not save this trip. ${error.message || 'Please try again.'}`);
+      const conflict = /CONFLICT:/i.test(error.message || '');
+      alert(conflict
+        ? 'Someone else changed this trip data while you were editing. Your changes were not saved. Reload the trip to see their updates, then reapply yours.'
+        : `Could not save this trip. ${error.message || 'Please try again.'}`);
       return false;
     }
-    updatedTrip.workspace_data = workspaceData;
-    updatedTrip.expenses = workspaceData.expenses;
+    const saved = data?.state || data;
+    updatedTrip.emoji = saved.emoji;
+    updatedTrip.destination = saved.destination;
+    updatedTrip.days = saved.days || [];
+    updatedTrip.notes = saved.notes || [];
+    updatedTrip.visibility = saved.visibility;
+    updatedTrip.workspace_data = saved.workspace_data || workspaceData;
+    updatedTrip.expenses = Array.isArray(updatedTrip.workspace_data.expenses) ? updatedTrip.workspace_data.expenses : [];
+    markTripSaved(updatedTrip);
     return true;
   } else {
     const trips = await getTrips();

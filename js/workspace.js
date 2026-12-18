@@ -1,5 +1,5 @@
 import { activeTrip, loadTripDays, clearActiveTrip, isTripMember, activeUserRole } from './itinerary.js';
-import { getTrip, getTrips, getTripLinkPreview, getPublicTripView, updateTrip, useSupabase, supabase } from './storage.js';
+import { getTrip, getTrips, getTripLinkPreview, getPublicTripView, updateTrip, markTripSaved, useSupabase, supabase } from './storage.js';
 import { currentUser } from './auth.js';
 import { switchView, returnFromProfile, showToast } from './ui.js';
 
@@ -618,7 +618,7 @@ function mountPlanFood() {
     <section id="grocery-list-screen" class="grocery-list-screen hidden"><header class="plan-page-head"><div><h1>Grocery list</h1><p>Quantities and package estimates across all recipes.</p></div><div class="plan-page-actions"><button type="button" id="export-grocery-pdf" class="light-button">Export PDF</button><button type="button" id="back-to-food" class="light-button">← Food</button></div></header><div class="pretty-card grocery-table-wrap"><table class="grocery-table"><colgroup><col class="grocery-col-ingredient"><col class="grocery-col-needed"><col class="grocery-col-purchased"><col class="grocery-col-cost"></colgroup><thead><tr><th>Ingredient</th><th>Needed</th><th>Purchased</th><th>Estimated cost</th></tr></thead><tbody id="grocery-items"></tbody></table><div id="grocery-empty" class="empty-note hidden">Add ingredients to recipes to build this list.</div></div><section class="pretty-card shopping-history-section grocery-shopping-history"><div class="shopping-history-heading"><h2>Shopping trips</h2><div class="grocery-history-actions"><span id="shopping-trip-count-details">0</span><button type="button" id="log-shopping-trip-grocery" class="action-button">＋ Log shopping trip</button></div></div><div id="shopping-trip-history-details"></div></section></section>
     <section id="shopping-trips-screen" class="shopping-trips-screen hidden"><div class="shopping-history-section pretty-card"><div class="shopping-history-heading"><div><h2>Shopping trips</h2><p>Purchases recorded for this trip.</p></div><span id="shopping-trip-count">0</span></div><div class="shopping-trip-shortcuts"><button type="button" id="open-grocery-details" class="light-button">View grocery list details</button><button type="button" id="log-shopping-trip" class="action-button">＋ Log shopping trip</button></div><div id="shopping-trip-history"></div></div></section>
     <div id="ingredient-modal" class="lakbay-modal-backdrop hidden" data-close-modal><form class="lakbay-modal ingredient-dialog" id="ingredient-form" role="dialog" aria-modal="true" aria-labelledby="ingredient-modal-title"><button type="button" class="modal-x" data-dismiss-modal aria-label="Close">×</button><h2 id="ingredient-modal-title">Add an ingredient</h2><p>Nutrition and reference cost are recorded per unit.</p><label>Ingredient name<input name="name" required maxlength="100" placeholder="e.g. Jasmine rice"></label><div class="two-fields"><label>Unit<input name="unit" list="ingredient-unit-options" required maxlength="24" placeholder="g"><datalist id="ingredient-unit-options"><option value="g"><option value="kg"><option value="mL"><option value="L"><option value="piece"><option value="pc"><option value="bundle"><option value="bag"><option value="pack"></datalist></label><label>Reference cost per <span class="ingredient-unit-copy">unit</span><input name="unitCost" type="number" min="0" step="any" placeholder="0.00"></label></div><div class="two-fields"><label>Store quantity <span class="optional-label">Optional</span><input name="size" type="number" min="0.001" step="any" placeholder="e.g. 1000"></label><label>Store price <span class="optional-label">Optional</span><input name="cost" type="number" min="0" step="any" placeholder="0.00"></label></div><details class="ingredient-nutrition-fields"><summary>Nutrition per <span class="ingredient-unit-copy">unit</span> <span class="optional-label">Optional</span></summary><div class="two-fields"><label>Calories<input name="calories" type="number" min="0" step="any" placeholder="kcal"></label><label>Carbohydrates<input name="carbs" type="number" min="0" step="any" placeholder="g"></label><label>Protein<input name="protein" type="number" min="0" step="any" placeholder="g"></label><label>Fat<input name="fat" type="number" min="0" step="any" placeholder="g"></label></div></details><div class="two-fields"><label>Category <span class="optional-label">Optional</span><input name="category" maxlength="80" placeholder="e.g. Vegetables"></label><label>Subcategory <span class="optional-label">Optional</span><input name="subcategory" maxlength="80" placeholder="e.g. Root vegetables"></label></div><label>Source <span class="optional-label">Optional</span><input name="source" maxlength="160" placeholder="Store or product source"></label><label>Notes <span class="optional-label">Optional</span><textarea name="notes" rows="3" placeholder="Brand, substitutions, or other notes"></textarea></label><div class="ingredient-scaling-note">Store price and quantity determine the cost per unit when both are provided. Otherwise, the reference cost is multiplied by recipe quantities.</div><div class="modal-actions"><button type="button" class="light-button" data-dismiss-modal>Cancel</button><button type="submit" class="action-button">Save ingredient</button></div><button type="button" id="delete-ingredient-modal" class="payment-modal-delete hidden">Delete ingredient</button></form></div>
-    <div id="recipe-modal" class="lakbay-modal-backdrop hidden" data-close-modal><form class="lakbay-modal recipe-dialog" id="recipe-form" role="dialog" aria-modal="true" aria-labelledby="recipe-modal-title"><button type="button" class="modal-x" data-dismiss-modal aria-label="Close">×</button><h2 id="recipe-modal-title">Create a recipe</h2><p>Add ingredients and assign optional cooks.</p><label>Usual batch yield (servings)<input name="base_multiplier" type="number" min="0.25" step="0.25" value="1" required><small class="recipe-multiplier-help">Ingredients below are the full batch as entered. This yield sets the default servings; adjust servings later to scale quantities and costs.</small></label><label>Recipe title<input name="name" required maxlength="120" placeholder="e.g. Shoyu ramen"></label><label>Description <span class="optional-label">Optional</span><textarea name="description" rows="3" maxlength="1000" placeholder="Describe the dish"></textarea></label><label>Image URL <span class="optional-label">Optional</span><input name="image" type="url" placeholder="https://…"></label><label>Assign cooks <span class="optional-label">Optional</span><input id="recipe-cook-search" type="search" placeholder="Search trip members"></label><div id="recipe-cook-selection" class="recipe-cook-selection"></div><div id="recipe-cook-options" class="group-member-options"></div><div class="recipe-ingredient-builder"><h3>Ingredients</h3><div class="recipe-add-line"><select id="recipe-add-ingredient" aria-label="Choose an ingredient"></select><input id="recipe-add-quantity" type="number" min="0.001" step="any" placeholder="Quantity" aria-label="Quantity"><button type="button" id="recipe-add-line" class="light-button">Add</button></div><div id="recipe-draft-items"></div><div class="recipe-cost-total">Batch total <strong id="recipe-total-cost">₱0.00</strong></div></div><div class="modal-actions"><button type="button" class="light-button" data-dismiss-modal>Cancel</button><button type="submit" class="action-button">Save recipe</button></div><button type="button" id="delete-recipe-modal" class="payment-modal-delete hidden">Delete recipe</button></form></div>`;
+    <div id="recipe-modal" class="lakbay-modal-backdrop hidden" data-close-modal><form class="lakbay-modal recipe-dialog" id="recipe-form" role="dialog" aria-modal="true" aria-labelledby="recipe-modal-title"><button type="button" class="modal-x" data-dismiss-modal aria-label="Close">×</button><h2 id="recipe-modal-title">Create a recipe</h2><p>Add ingredients and assign optional cooks.</p><label>Usual batch yield (servings)<input name="base_multiplier" type="number" min="0.25" step="0.25" value="1" required><small class="recipe-multiplier-help">Ingredients below are the full batch as entered. This yield sets the default servings; adjust servings later to scale quantities and costs.</small></label><label>Recipe title<input name="name" required maxlength="120" placeholder="e.g. Shoyu ramen"></label><label>Description <span class="optional-label">Optional</span><textarea name="description" rows="3" maxlength="1000" placeholder="Describe the dish"></textarea></label><label>Image URL <span class="optional-label">Optional</span><input name="image" type="url" placeholder="https://…"></label><label>Assign cooks <span class="optional-label">Optional</span><input id="recipe-cook-search" type="search" placeholder="Search trip members"></label><div id="recipe-cook-selection" class="recipe-cook-selection"></div><div id="recipe-cook-options" class="group-member-options"></div><div class="recipe-ingredient-builder"><h3>Ingredients</h3><label class="recipe-ingredient-search"><span>Search ingredients</span><input id="recipe-ingredient-search" type="search" placeholder="Type an ingredient name or category…" autocomplete="off" aria-label="Search ingredients to add"></label><div class="recipe-add-line"><select id="recipe-add-ingredient" aria-label="Choose an ingredient"></select><input id="recipe-add-quantity" type="number" min="0.001" step="any" placeholder="Quantity" aria-label="Quantity"><button type="button" id="recipe-add-line" class="light-button">Add ingredient</button></div><p id="recipe-ingredient-search-status" class="recipe-ingredient-search-status" aria-live="polite"></p><div id="recipe-draft-items"></div><div class="recipe-cost-total">Batch total <strong id="recipe-total-cost">₱0.00</strong></div></div><div class="modal-actions"><button type="button" class="light-button" data-dismiss-modal>Cancel</button><button type="submit" class="action-button">Save recipe</button></div><button type="button" id="delete-recipe-modal" class="payment-modal-delete hidden">Delete recipe</button></form></div>`;
 
   $('#add-ingredient').onclick = () => openIngredientModal();
   $('#add-recipe').onclick = () => { void openRecipeModal(); };
@@ -643,13 +643,13 @@ function mountPlanFood() {
     if (event.target.closest('[data-edit-selected-recipe]')) void openRecipeModal(selectedRecipeId);
     if (event.target.closest('[data-delete-selected-recipe]')) deleteRecipe(selectedRecipeId);
   });
-  $('#recipe-detail').addEventListener('change', event => {
+  $('#recipe-detail').addEventListener('change', async event => {
     const input = event.target.closest('#recipe-multiplier'); if (!input || !selectedRecipeId) return;
     const multiplier = Number(input.value);
     if (!Number.isFinite(multiplier) || multiplier < 0.25) { input.value = String(recipeMultiplier(foodData().recipes.find(item => String(item.id) === String(selectedRecipeId)))); return; }
     if(activeUserRole==='viewer')return;
     const data=foodData(),recipe=data.recipes.find(item=>String(item.id)===String(selectedRecipeId));if(!recipe)return;
-    recipe.servings=multiplier;saveFood(data);
+    recipe.servings=multiplier;await saveFood(data);
   });
   $('#ingredient-form').addEventListener('submit', saveIngredient);
   $('#import-ingredients-btn').onclick = () => $('#ingredients-csv-file').click();
@@ -659,6 +659,9 @@ function mountPlanFood() {
   $('#recipe-form').addEventListener('submit', saveRecipe);
   $('#delete-recipe-modal').onclick = () => deleteRecipe($('#recipe-form').dataset.editId);
   $('#recipe-cook-search').addEventListener('input', renderRecipeCookOptions);
+  $('#recipe-ingredient-search').addEventListener('input', event => {
+    renderRecipeIngredientOptions(event.currentTarget.value);
+  });
   $('#recipe-cook-options').addEventListener('click', event => {
     const item = event.target.closest('[data-recipe-cook]'); if (!item) return;
     const id = item.dataset.recipeCook; if (selectedRecipeCooks.has(id)) selectedRecipeCooks.delete(id); else selectedRecipeCooks.add(id);
@@ -681,13 +684,72 @@ function mountPlanFood() {
 function foodData() {
   try {
     const stored = readTripData('food', JSON.parse(localStorage.getItem(key('food')) || '{"ingredients":[],"recipes":[]}'));
-    const data = { ingredients: Array.isArray(stored?.ingredients) ? stored.ingredients : [], recipes: Array.isArray(stored?.recipes) ? stored.recipes : [], shoppingTrips: Array.isArray(stored?.shoppingTrips) ? stored.shoppingTrips : [] };
-    data.ingredients.forEach((ingredient, index) => { if (!ingredient.id) ingredient.id = `ingredient-${index}-${String(ingredient.name || 'item').toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-')}`; });
-    data.recipes.forEach((recipe, index) => { if (!recipe.id) recipe.id = `recipe-${index}-${String(recipe.name || 'dish').toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-')}`; });
+    const data = JSON.parse(JSON.stringify(stored || {}));
+    data.ingredients = Array.isArray(data.ingredients) ? data.ingredients : [];
+    data.recipes = Array.isArray(data.recipes) ? data.recipes : [];
+    data.shoppingTrips = Array.isArray(data.shoppingTrips) ? data.shoppingTrips : [];
+    data.ingredients.forEach(ingredient => { if (!ingredient.id) ingredient.id = `legacy-${String(ingredient.name || 'item').toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`; });
+    data.recipes.forEach(recipe => { if (!recipe.id) recipe.id = `legacy-${String(recipe.name || 'dish').toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`; });
     return data;
   } catch { return { ingredients: [], recipes: [] }; }
 }
-function saveFood(data) { writeTripData('food', data); renderFood(); }
+async function saveFood(data, { appendExpenses = [] } = {}) {
+  if (!activeTrip) return false;
+  if (activeUserRole === 'viewer') return false;
+  const base = JSON.parse(JSON.stringify(workspaceData().food || { ingredients: [], recipes: [], shoppingTrips: [] }));
+  const next = JSON.parse(JSON.stringify(data));
+  try {
+    if (useSupabase) {
+      const { data: result, error } = await supabase.rpc('save_trip_food_changes', {
+        p_trip_id: activeTrip.id, p_base_food: base, p_next_food: next,
+        p_append_expenses: appendExpenses
+      });
+      if (error) throw error;
+      activeTrip.workspace_data = result.workspace_data || {
+        ...workspaceData(), food: result.food,
+        ...(Array.isArray(result.expenses) ? { expenses: result.expenses } : {})
+      };
+      if (Array.isArray(result.expenses)) {
+        activeTrip.expenses = result.expenses;
+      }
+      localStorage.setItem(`lakbay_${activeTrip.id}_workspace_data`, JSON.stringify(activeTrip.workspace_data));
+      localStorage.setItem(key('food'), JSON.stringify(result.food));
+      if (Array.isArray(result.expenses)) localStorage.setItem(key('expenses'), JSON.stringify(result.expenses));
+      markTripSaved(activeTrip);
+    } else {
+      workspaceData().food = next;
+      if (appendExpenses.length) {
+        activeTrip.expenses ||= [];
+        activeTrip.expenses.push(...appendExpenses);
+        workspaceData().expenses = activeTrip.expenses;
+      }
+      localStorage.setItem(key('food'), JSON.stringify(next));
+      const saved = await updateTrip(activeTrip);
+      if (!saved) return false;
+    }
+    renderFood();
+    return true;
+  } catch (error) {
+    console.error('Could not save food changes.', error);
+    const conflict = /CONFLICT:/i.test(error.message || '');
+    showToast(conflict
+      ? 'This item changed in another session. Reload the trip to get the latest version, then reapply your change.'
+      : (error.message || 'Could not save these food changes.'), 'error');
+    if (conflict && useSupabase) {
+      try {
+        const latest = await getTrip(activeTrip.id);
+        if (latest?.workspace_data) {
+          activeTrip.workspace_data = latest.workspace_data;
+          activeTrip.expenses = latest.expenses || latest.workspace_data.expenses || [];
+          markTripSaved(activeTrip);
+          localStorage.setItem(key('food'), JSON.stringify(latest.workspace_data.food || {}));
+          renderFood();
+        }
+      } catch (refreshError) { console.warn('Could not refresh after a concurrent edit.', refreshError); }
+    }
+    return false;
+  }
+}
 function parseCSVRows(text) {
   const rows = []; let row = [], field = '', quoted = false;
   for (let i = 0; i < text.length; i++) {
@@ -755,7 +817,7 @@ async function importIngredientsCSV(event) {
       else { data.ingredients.push(ingredient); added++; }
     }
     if (!added && !updated) throw new Error('No valid ingredient rows were found. Check the names, units, and numeric fields.');
-    saveFood(data);
+    if (!await saveFood(data)) throw new Error('The import was not saved. Reload the latest trip data and try importing again.');
     status.textContent = `Imported ${added} new ingredients, updated ${updated}, skipped ${skipped}. CSV IDs were ignored.`;
     status.classList.remove('hidden');
   } catch (error) {
@@ -916,17 +978,17 @@ function renderRecipeDetail(id) {
 function handleIngredientListClick(event) {
   const edit = event.target.closest('[data-edit-ingredient]'), remove = event.target.closest('[data-delete-ingredient]');
   if (edit) {event.stopPropagation();openIngredientModal(edit.dataset.editIngredient);return}
-  if (remove) {event.stopPropagation();deleteIngredient(remove.dataset.deleteIngredient);return}
+  if (remove) {event.stopPropagation();void deleteIngredient(remove.dataset.deleteIngredient);return}
   const toggle=event.target.closest('[data-toggle-ingredient]');if(toggle){const id=String(toggle.dataset.toggleIngredient);if(expandedIngredientIds.has(id))expandedIngredientIds.delete(id);else expandedIngredientIds.add(id);renderIngredients()}
 }
-function handleRecipeListClick(event) {
+async function handleRecipeListClick(event) {
   const servingButton=event.target.closest('[data-recipe-serving-step]');
   if(servingButton){
     event.preventDefault();event.stopPropagation();if(activeUserRole==='viewer')return;
     const id=String(servingButton.dataset.recipeServingId),recipe=foodData().recipes.find(item=>String(item.id)===id);
     if(!recipe)return;
     const next=Math.max(.25,recipeMultiplier(recipe)+Number(servingButton.dataset.recipeServingStep||0));
-    const data=foodData(),current=data.recipes.find(item=>String(item.id)===id);if(!current)return;current.servings=next;saveFood(data);
+    const data=foodData(),current=data.recipes.find(item=>String(item.id)===id);if(!current)return;current.servings=next;await saveFood(data);
     return;
   }
   const edit = event.target.closest('[data-edit-recipe]'), open = event.target.closest('[data-open-recipe]');
@@ -945,7 +1007,7 @@ function openIngredientModal(id = '') {
   form.querySelectorAll('.ingredient-unit-copy').forEach(node => { node.textContent = unit; });
   $('#delete-ingredient-modal').classList.toggle('hidden', !ingredient); openModal('ingredient-modal');
 }
-function saveIngredient(event) {
+async function saveIngredient(event) {
   event.preventDefault(); if (activeUserRole === 'viewer') return;
   const form = event.currentTarget, fields = new FormData(form), data = foodData(), id = form.dataset.editId;
   const previous = data.ingredients.find(item => String(item.id) === String(id)), previousUnit = previous?.unit || String(fields.get('unit')), unit = String(fields.get('unit')).trim();
@@ -968,11 +1030,11 @@ function saveIngredient(event) {
     source: String(fields.get('source') || '').trim(), notes: String(fields.get('notes') || '').trim()
   };
   const index = data.ingredients.findIndex(item => String(item.id) === String(id)); if (index >= 0) data.ingredients[index] = ingredient; else data.ingredients.push(ingredient);
-  saveFood(data); form.reset(); closeModal('ingredient-modal');
+  if (await saveFood(data)) { form.reset(); closeModal('ingredient-modal'); }
 }
-function deleteIngredient(id) {
+async function deleteIngredient(id) {
   if (activeUserRole === 'viewer' || !id || !confirm('Delete this ingredient from the registry? Recipes that already use it keep their saved quantities.')) return;
-  const data = foodData(); data.ingredients = data.ingredients.filter(item => String(item.id) !== String(id)); saveFood(data); closeModal('ingredient-modal');
+  const data = foodData(); data.ingredients = data.ingredients.filter(item => String(item.id) !== String(id)); if (await saveFood(data)) closeModal('ingredient-modal');
 }
 async function openRecipeModal(id = '') {
   if (activeUserRole === 'viewer') return;
@@ -993,32 +1055,39 @@ function renderRecipeCookOptions() {
   $('#recipe-cook-selection').onclick = event => { const chip = event.target.closest('[data-remove-cook]'); if (chip) { selectedRecipeCooks.delete(chip.dataset.removeCook); renderRecipeCookOptions(); } };
 }
 function renderRecipeIngredientOptions() {
-  const select = $('#recipe-add-ingredient'), ingredients = foodData().ingredients;
-  select.innerHTML = '<option value="">Choose an ingredient</option>' + ingredients.map(item => `<option value="${safe(item.id)}">${safe(item.name)} · per ${safe(item.unit || 'pcs')}</option>`).join('');
+  const query = arguments[0] || '', normalizedQuery = String(query).trim().toLocaleLowerCase();
+  const select = $('#recipe-add-ingredient'), status = $('#recipe-ingredient-search-status');
+  const ingredients = foodData().ingredients.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
+  const matches = ingredients.filter(item => `${item.name || ''} ${item.category || ''} ${item.subcategory || ''}`.toLocaleLowerCase().includes(normalizedQuery));
+  select.innerHTML = `<option value="">${matches.length ? 'Choose an ingredient' : (ingredients.length ? 'No matching ingredients' : 'No ingredients available')}</option>` + matches.map(item => `<option value="${safe(item.id)}">${safe(item.name)} · per ${safe(item.unit || 'pcs')}${item.category ? ` · ${safe(item.category)}` : ''}</option>`).join('');
+  select.disabled = matches.length === 0;
+  status.textContent = !ingredients.length
+    ? 'Add ingredients to the registry before building this recipe.'
+    : normalizedQuery ? `${matches.length} of ${ingredients.length} ingredients` : `${ingredients.length} ingredients available`;
 }
 function addRecipeIngredient() {
   const data = foodData(), ingredient = data.ingredients.find(item => String(item.id) === $('#recipe-add-ingredient').value), quantity = Number($('#recipe-add-quantity').value);
   if (!ingredient || quantity <= 0) return;
   recipeDraftItems.push({ ingredient_id: ingredient.id, name: ingredient.name, unit: ingredient.unit || 'pcs', qty: quantity, unitCost: ingredientUnitCost(ingredient), cost: quantity * ingredientUnitCost(ingredient), package_size: packageSize(ingredient), package_cost: packageCost(ingredient) });
-  $('#recipe-add-ingredient').value = ''; $('#recipe-add-quantity').value = ''; renderRecipeDraftItems();
+  $('#recipe-ingredient-search').value = ''; $('#recipe-add-ingredient').value = ''; $('#recipe-add-quantity').value = ''; renderRecipeIngredientOptions(); renderRecipeDraftItems(); $('#recipe-ingredient-search').focus();
 }
 function renderRecipeDraftItems() {
   const data = foodData();
   $('#recipe-draft-items').innerHTML = recipeDraftItems.length ? recipeDraftItems.map((item, index) => `<div class="recipe-draft-line"><div><strong>${safe(item.name)}</strong><small>${money(Number(item.unitCost || 0))} per ${safe(item.unit)}</small></div><label><span class="sr-only">Quantity for ${safe(item.name)}</span><input type="number" min="0.001" step="any" value="${Number(item.qty)}" data-recipe-line-qty="${index}"></label><strong>${money(recipeLineCost(item, data))}</strong><button type="button" data-remove-recipe-line="${index}" aria-label="Remove ${safe(item.name)}">×</button></div>`).join('') : '<div class="empty-note">Add ingredients to calculate the recipe cost.</div>';
   $('#recipe-total-cost').textContent = money(recipeDraftItems.reduce((sum, item) => sum + recipeLineCost(item, data), 0));
 }
-function saveRecipe(event) {
+async function saveRecipe(event) {
   event.preventDefault(); if (activeUserRole === 'viewer') return;
   const form = event.currentTarget, fields = new FormData(form), data = foodData(), id = form.dataset.editId;
   const existing = data.recipes.find(item => String(item.id) === String(id));
   const baseMultiplier=Math.max(0.25,Number(fields.get('base_multiplier'))||1);
   const recipe = { ...(existing || {}), id: id || `recipe-${crypto.randomUUID()}`, name: String(fields.get('name')).trim(), description: String(fields.get('description') || '').trim(), image: String(fields.get('image') || '').trim(), base_multiplier: baseMultiplier, servings: Number(existing?.servings)>=0.25?Number(existing.servings):baseMultiplier, cooks: [...selectedRecipeCooks], items: recipeDraftItems.map(item => saveableRecipeLine(item, data)) };
   const index = data.recipes.findIndex(item => String(item.id) === String(id)); if (index >= 0) data.recipes[index] = recipe; else data.recipes.unshift(recipe);
-  selectedRecipeId = recipe.id; saveFood(data); closeModal('recipe-modal'); renderRecipeDetail(recipe.id); showFoodScreen('detail');
+  if (await saveFood(data)) { selectedRecipeId = recipe.id; closeModal('recipe-modal'); renderRecipeDetail(recipe.id); showFoodScreen('detail'); }
 }
-function deleteRecipe(id) {
+async function deleteRecipe(id) {
   if (activeUserRole === 'viewer' || !id || !confirm('Delete this recipe?')) return;
-  const data = foodData(); data.recipes = data.recipes.filter(recipe => String(recipe.id) !== String(id)); selectedRecipeId = null; saveFood(data); closeModal('recipe-modal'); showFoodScreen('browse');
+  const data = foodData(); data.recipes = data.recipes.filter(recipe => String(recipe.id) !== String(id)); if (await saveFood(data)) { selectedRecipeId = null; closeModal('recipe-modal'); showFoodScreen('browse'); }
 }
 function aggregateGroceries(data = foodData()) {
   const totals = new Map();
@@ -1181,10 +1250,9 @@ async function saveShoppingTrip(event){
   const total=roundMoney(recipeItems.reduce((sum,item)=>sum+item.amount,0)+customItems.reduce((sum,item)=>sum+item.amount,0)),items=[...recipeItems,...customItems],allocated=roundMoney(buyers.reduce((sum,item)=>sum+item.amount,0));
   if(!locationName)return alert('Enter the store or location.');if(!buyers.length)return alert('Select at least one person who paid.');if(!items.length)return alert('Add at least one recipe ingredient or other purchase.');if(recipeItems.length!==form.querySelectorAll('input[name="purchase-item"]:checked').length||customItems.length!==customRows.length)return alert('Complete the name, quantity, unit, and actual price for every selected item.');if(total>0&&buyers.some(item=>item.amount<=0))return alert('Each selected payer must have a positive paid amount.');if(Math.abs(allocated-total)>.009){const message=$('#shopping-payment-error');message.textContent=`The amounts paid must add up to the actual trip total. Difference: ${money(Math.abs(total-allocated))}.`;message.classList.remove('hidden');message.scrollIntoView({block:'nearest',behavior:'smooth'});return}
   const trip={id:`shopping-${crypto.randomUUID()}`,location:locationName,date:new Date().toISOString(),buyer_ids:buyers.map(item=>String(item.person.id)),buyer_names:buyers.map(item=>item.person.name),buyers:buyers.map(item=>({id:String(item.person.id),name:item.person.name,amount:item.amount})),items,total};
-  activeTrip.expenses ||= [];
   data.shoppingTrips.push(trip);const activePeople=people.filter(person=>!person.left).map(person=>String(person.id));
-  if(total>0){buyers.filter(item=>item.amount>0).forEach(item=>activeTrip.expenses.push({id:`exp-${crypto.randomUUID()}`,title:`Shopping · ${locationName}`,amount:item.amount,payer_id:String(item.person.id),split_between:activePeople,shopping_trip_id:trip.id,shopping_location:locationName,shopping_items:items.map(purchase=>purchase.name)}));activeTrip.workspace_data.expenses=activeTrip.expenses}
-  workspaceData().food=data;localStorage.setItem(key('food'),JSON.stringify(data));try{const saved=await updateTrip(activeTrip);if(!saved)return}catch(error){console.error('Could not save shopping trip to the trip budget.',error);return alert(error.message||'Could not save this shopping trip.')}
+  const expenses=total>0?buyers.filter(item=>item.amount>0).map(item=>({id:`exp-${crypto.randomUUID()}`,title:`Shopping · ${locationName}`,amount:item.amount,payer_id:String(item.person.id),split_between:activePeople,shopping_trip_id:trip.id,shopping_location:locationName,shopping_items:items.map(purchase=>purchase.name)})):[];
+  if(!await saveFood(data,{appendExpenses:expenses}))return;
   closeModal('shopping-trip-modal');renderGroceryList();renderPayments();showToast('Shopping trip saved and added to the budget.','success');
   document.dispatchEvent(new Event('lakbay:expenses-updated'));
 }
