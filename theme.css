@@ -2048,3 +2048,17 @@ h3 {
 .recipe-multiplier-help{display:block;margin-top:5px;color:var(--muted);font-size:12px;font-weight:500;line-height:1.4}
 .theme-dark .recipe-scale-control input{background:#1b221d;border-color:#465149;color:#edf3ea}
 @media(max-width:760px){#food-view .desktop-shopping-trips-link{display:none!important}.food-header-actions{display:none}}
+.grocery-history-actions{display:flex;align-items:center;gap:10px}
+.grocery-history-actions>span{display:grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:20px;background:var(--soft,#f0f4ed);color:var(--muted);font-size:12px;font-weight:800}
+.grocery-history-actions button{min-height:40px;padding:8px 13px;font-size:13px}
+@media(max-width:560px){#grocery-list-screen .shopping-history-heading{align-items:flex-start;flex-wrap:wrap}.grocery-history-actions{width:100%;justify-content:space-between}}
+.recipe-card-serving-control{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:800}
+.recipe-card-serving-control>div{display:flex;align-items:center;gap:8px}
+.recipe-card-serving-control button{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:10px;background:var(--soft,#f7f9f5);color:var(--ink);font-size:20px;font-weight:900;line-height:1;cursor:pointer}
+.recipe-card-serving-control button:hover{border-color:#9bc783;background:#edf6e9;color:#397b25}
+.recipe-card-serving-control output{min-width:28px;text-align:center;color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.recipe-card-serving-control>.recipe-card-serving-value{margin-left:auto}
+#overview-showcase-content{display:grid;align-content:start;gap:12px}
+.theme-dark .recipe-card-serving-control{border-color:#374039;color:#b4c0b5}
+.theme-dark .recipe-card-serving-control button{border-color:#465149;background:#1b221d;color:#edf3ea}
+.theme-dark .recipe-card-serving-control button:hover{border-color:#6da95a;background:#2a3a2c;color:#c9edbd}
