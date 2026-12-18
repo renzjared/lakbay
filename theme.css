@@ -2069,9 +2069,25 @@ h3 {
 .qr-image-viewer-card img{display:block;max-width:100%;max-height:calc(100vh - 150px);object-fit:contain;border-radius:10px;background:#fff}
 .theme-dark .qr-image-viewer-card{border-color:#465149;background:#222a24}
 @media(max-width:560px){.qr-image-viewer{padding:12px}.qr-image-viewer-card{max-height:calc(100vh - 24px);padding:18px}.qr-image-viewer-card img{max-height:calc(100vh - 130px)}}
-.recipe-ingredient-search{display:grid;gap:6px;margin:0 0 8px;color:var(--muted);font-size:12px;font-weight:800}
-.recipe-ingredient-search input{box-sizing:border-box;width:100%;min-width:0;min-height:43px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface,#fff);color:var(--ink);font:600 14px Nunito,sans-serif}
+.recipe-ingredient-picker{position:relative;min-width:0}
+.recipe-ingredient-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0;min-height:43px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface,#fff);color:var(--ink);font:700 14px Nunito,sans-serif;text-align:left;cursor:pointer}
+.recipe-ingredient-trigger>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recipe-ingredient-trigger:focus-visible,.recipe-ingredient-option:focus-visible{outline:2px solid #58cc02;outline-offset:2px}
+.recipe-ingredient-menu{position:absolute;z-index:130;top:calc(100% + 6px);left:0;width:max(100%,320px);max-width:min(420px,calc(100vw - 40px));padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--surface,#fff);box-shadow:0 16px 42px #1b2a1f33}
+.recipe-ingredient-menu.opens-up{top:auto;bottom:calc(100% + 6px)}
+.recipe-ingredient-menu.hidden{display:none}
+.recipe-ingredient-search{display:block;margin:0 0 8px;color:var(--muted);font-size:12px;font-weight:800}
+.recipe-ingredient-search input{box-sizing:border-box;width:100%;min-width:0;min-height:41px;margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:var(--ink);font:600 14px Nunito,sans-serif}
 .recipe-ingredient-search input:focus{outline:2px solid color-mix(in srgb,var(--green,#58cc02) 35%,transparent);outline-offset:1px;border-color:var(--green,#58cc02)}
+.recipe-ingredient-options{display:grid;gap:3px;max-height:220px;overflow:auto;overscroll-behavior:contain}
+.recipe-ingredient-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:9px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.recipe-ingredient-option:hover{background:var(--soft,#f1f5ee)}
+.recipe-ingredient-option>span:first-child{display:grid;gap:2px;min-width:0}
+.recipe-ingredient-option strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.recipe-ingredient-option small{color:var(--muted);font-size:12px}
+.recipe-ingredient-empty{padding:14px 10px;color:var(--muted);font-size:13px;text-align:center}
 .recipe-ingredient-search-status{min-height:16px;margin:6px 0 0;color:var(--muted);font-size:12px}
-.recipe-add-line select:disabled{opacity:.72;cursor:not-allowed}
-.theme-dark .recipe-ingredient-search input{background:#1b221d;color:#edf3ea;border-color:#465149}
+.theme-dark .recipe-ingredient-trigger,.theme-dark .recipe-ingredient-search input,.theme-dark .recipe-ingredient-menu{background:#1b221d;color:#edf3ea;border-color:#465149}
+.theme-dark .recipe-ingredient-option{color:#edf3ea}
+.theme-dark .recipe-ingredient-option:hover{background:#303a33}
+.theme-dark .recipe-ingredient-option small,.theme-dark .recipe-ingredient-empty,.theme-dark .recipe-ingredient-search-status{color:#aeb9af}
