@@ -48,9 +48,9 @@ export function initWorkspace() {
   mountForum(); mountSettings(); mountSecretSantaActions(); ensureInviteCodeField(); mountProfile(); mountThemeToggles(); mountModalDismissal();
   if(!window.lakbayCountdownTimer)window.lakbayCountdownTimer=window.setInterval(updateOverviewCountdown,1000);
   document.addEventListener('click', e => {
-    const pay=e.target.closest('[data-open-my-pay]'),summary=e.target.closest('[data-open-my-summary]'),logPayment=e.target.closest('[data-log-my-payment]');
+    const pay=e.target.closest('[data-open-my-pay]'),summary=e.target.closest('[data-open-my-summary]'),memberSummary=e.target.closest('[data-member-summary]'),logPayment=e.target.closest('[data-log-my-payment]');
     if(pay){e.preventDefault();void openMyPayModal();return}
-    if(summary){e.preventDefault();void openMySummaryModal();return}
+    if(summary||memberSummary){e.preventDefault();void openTripSummaryModal(memberSummary?.dataset.memberSummary);return}
     if(logPayment){e.preventDefault();closeModal('my-pay-modal');void openRecordPayment(null,{toId:logPayment.dataset.logMyPayment,amount:Number(logPayment.dataset.amount)});return}
     const nav = e.target.closest('[data-target]');
     if (nav && ['forum','settings','profile','trips','days','day','food','splitter','secret-santa'].includes(nav.dataset.target)) {
@@ -1763,22 +1763,26 @@ async function openMyPayModal(){
   }).join('')}</div>`:'<div class="empty-note my-pay-settled">You have no outstanding balances to pay.</div>';
   openModal('my-pay-modal');
 }
-async function openMySummaryModal(){
-  if(!activeTrip||!currentUser||!isTripMember)return;
-  const users=await loadTripPeople(),me=String(currentUser.id),myPerson=users.find(user=>String(user.id)===me),expenses=activeTrip.expenses||[],payments=readTripData('payments',[]),balances=calculateTripBalances(users),balance=balances.get(me)||0;
+function canViewMemberSummary(){return !!activeTrip&&(isTripMember||['public_view','public_edit'].includes(activeTrip.visibility))}
+async function openTripSummaryModal(personId){
+  if(!canViewMemberSummary()||(personId==null&&(!currentUser||!isTripMember)))return;
+  const users=await loadTripPeople(),me=String(personId??currentUser?.id??''),person=users.find(user=>String(user.id)===me);
+  if(!person)return;
+  const isOwn=!!currentUser&&String(currentUser.id)===me,personName=person.name||'Trip member';
+  const expenses=activeTrip.expenses||[],payments=readTripData('payments',[]),balances=calculateTripBalances(users),balance=balances.get(me)||0;
   const expenseRows=expenses.filter(expense=>String(expense.payer_id||'')===me||(Array.isArray(expense.split_between)&&expense.split_between.map(String).includes(me))).map(expense=>{
     const participants=(Array.isArray(expense.split_between)?expense.split_between:[]).map(String).filter(id=>!users.some(user=>String(user.id)===id&&user.left)),share=participants.includes(me)?Number(expense.amount||0)/Math.max(1,participants.length):null;
     const payer=users.find(user=>String(user.id)===String(expense.payer_id)),paidBy=`${payer?.name||'Trip member'}${payer?.left?' (left)':''}`;
     const shareText=share===null?'Not in split':`${safe(money(expense.amount))} ÷ ${participants.length} = ${safe(money(share))}`;
     const shoppingNote=expense.shopping_location?` · Bought at ${safe(expense.shopping_location)}`:'';
-    return `<article class="my-summary-row"><div><strong>${safe(expense.title||'Expense')}</strong><small>${safe(money(expense.amount))} total · ${participants.length} ${participants.length===1?'person':'people'} sharing · Your share: ${shareText} · ${Number(expense.amount)<0?'Adjustment by':'Paid by'} ${safe(paidBy)}${shoppingNote}</small></div><b>${share===null?'Payer only':`${safe(money(share))} share`}</b></article>`;
+    return `<article class="my-summary-row"><div><strong>${safe(expense.title||'Expense')}</strong><small>${safe(money(expense.amount))} total · ${participants.length} ${participants.length===1?'person':'people'} sharing · ${isOwn?'Your':'Their'} share: ${shareText} · ${Number(expense.amount)<0?'Adjustment by':'Paid by'} ${safe(paidBy)}${shoppingNote}</small></div><b>${share===null?'Payer only':`${safe(money(share))} share`}</b></article>`;
   });
   const paymentRows=payments.flatMap(payment=>{
     const from=resolvePaymentParty(payment,'from',users),to=resolvePaymentParty(payment,'to',users);
     if(!from||!to)return[];
     const outgoing=String(from.id)===me,incoming=String(to.id)===me;if(!outgoing&&!incoming)return[];
     const other=outgoing?to:from,date=payment.date?new Date(payment.date).toLocaleDateString():'';
-    return [`<article class="my-summary-row"><div><strong>${outgoing?'You paid':'Received from'} ${safe(other.name)}${other.left?' (left)':''}</strong><small>${safe(payment.mode||'Payment')}${date?` · ${safe(date)}`:''}${payment.ref?` · Ref ${safe(payment.ref)}`:''}</small></div><b class="${outgoing?'summary-credit':'summary-debit'}">${outgoing?'+':'−'}${safe(money(payment.amount))}</b></article>`];
+    return [`<article class="my-summary-row"><div><strong>${outgoing?(isOwn?'You paid':'Paid to'):'Received from'} ${safe(other.name)}${other.left?' (left)':''}</strong><small>${safe(payment.mode||'Payment')}${date?` · ${safe(date)}`:''}${payment.ref?` · Ref ${safe(payment.ref)}`:''}</small></div><b class="${outgoing?'summary-credit':'summary-debit'}">${outgoing?'+':'−'}${safe(money(payment.amount))}</b></article>`];
   });
   const paidTotal=expenses.filter(item=>String(item.payer_id||'')===me).reduce((sum,item)=>sum+Number(item.amount||0),0);
   const shareTotal=expenses.reduce((sum,item)=>{const list=(Array.isArray(item.split_between)?item.split_between:[]).map(String).filter(id=>!users.some(user=>String(user.id)===id&&user.left));return sum+(list.includes(me)?Number(item.amount||0)/Math.max(1,list.length):0)},0);
@@ -1786,15 +1790,17 @@ async function openMySummaryModal(){
   const received=payments.reduce((sum,item)=>sum+(String(resolvePaymentParty(item,'to',users)?.id||'')===me?Number(item.amount)||0:0),0);
   let modal=$('#my-summary-modal');
   if(!modal){$('main').insertAdjacentHTML('beforeend','<div id="my-summary-modal" class="lakbay-modal-backdrop hidden" data-close-modal><section class="lakbay-modal my-summary-dialog" role="dialog" aria-modal="true" aria-labelledby="my-summary-title"><button type="button" class="modal-x" data-dismiss-modal aria-label="Close">×</button><h2 id="my-summary-title">Your trip summary</h2><p id="my-summary-description"></p><div id="my-summary-content"></div></section></div>');modal=$('#my-summary-modal')}
-  $('#my-summary-description').textContent=`A detailed balance breakdown for ${myPerson?.name||'you'}.`;
-  const balanceLabel=Math.abs(balance)<=.05?'Settled':balance>0?`You are owed ${money(balance)}`:`You owe ${money(Math.abs(balance))}`;
-  $('#my-summary-content').innerHTML=`<div class="my-summary-totals"><div><small>Expense payments and adjustments</small><strong>${signedMoney(paidTotal)}</strong></div><div><small>Your expense shares</small><strong>${signedMoney(-shareTotal)}</strong></div><div><small>Payments made</small><strong>+${money(paidOut)}</strong></div><div><small>Payments received</small><strong>−${money(received)}</strong></div></div><div class="my-summary-balance"><span>Effective balance</span><strong class="${Math.abs(balance)<=.05?'summary-settled':balance>0?'summary-credit':'summary-debit'}">${balanceLabel}</strong><small>Expenses paid − your shares + payments made − payments received</small></div><section class="my-summary-section"><h3>Expenses you are part of</h3><div class="my-summary-list">${expenseRows.join('')||'<div class="empty-note">No expenses include you yet.</div>'}</div></section><section class="my-summary-section"><h3>Payments made and received</h3><div class="my-summary-list">${paymentRows.join('')||'<div class="empty-note">No payments recorded for you yet.</div>'}</div></section>`;
+  $('#my-summary-title').textContent=isOwn?'Your trip summary':`${personName}’s budget summary`;
+  $('#my-summary-description').textContent=`A detailed balance breakdown for ${isOwn?'you':personName}.`;
+  const balanceLabel=Math.abs(balance)<=.05?'Settled':balance>0?(isOwn?`You are owed ${money(balance)}`:`${personName} is owed ${money(balance)}`):(isOwn?`You owe ${money(Math.abs(balance))}`:`${personName} owes ${money(Math.abs(balance))}`);
+  $('#my-summary-content').innerHTML=`<div class="my-summary-totals"><div><small>Expense payments and adjustments</small><strong>${signedMoney(paidTotal)}</strong></div><div><small>${isOwn?'Your expense shares':'Their expense shares'}</small><strong>${signedMoney(-shareTotal)}</strong></div><div><small>Payments made</small><strong>+${money(paidOut)}</strong></div><div><small>Payments received</small><strong>−${money(received)}</strong></div></div><div class="my-summary-balance"><span>Effective balance</span><strong class="${Math.abs(balance)<=.05?'summary-settled':balance>0?'summary-credit':'summary-debit'}">${balanceLabel}</strong><small>Expense payments − expense shares + payments made − payments received</small></div><section class="my-summary-section"><h3>${isOwn?'Expenses you are part of':'Expenses involving this member'}</h3><div class="my-summary-list">${expenseRows.join('')||'<div class="empty-note">No matching expenses yet.</div>'}</div></section><section class="my-summary-section"><h3>Payments made and received</h3><div class="my-summary-list">${paymentRows.join('')||'<div class="empty-note">No matching payments recorded yet.</div>'}</div></section>`;
   openModal('my-summary-modal');
 }
 async function renderOverviewMembers(knownUsers=null){
   const host=$('#overview-members-list');if(!host)return;
   const users=knownUsers||await loadTripPeople();const members=users.filter(user=>!user.left);const count=$('#overview-member-count');if(count)count.textContent=String(members.length);const groups=normalizeGroups(readTripData('groups',[]));const balances=calculateTripBalances(users);
-  host.innerHTML=members.map(user=>{const balance=balances.get(String(user.id))||0;const settled=Math.abs(balance)<=.05;const status=settled?'settled':balance>0?'owed':'owes';const groupNames=groups.filter(group=>group.members.map(String).includes(String(user.id))).map(group=>group.name);const avatar=user.avatar?`<img src="${safe(user.avatar)}" alt="">`:safe(user.name?.[0]?.toUpperCase()||'?');return `<article class="overview-member-row"><span class="overview-member-avatar ${user.avatar?'has-image':''}">${avatar}</span><span class="overview-member-copy"><b>${safe(user.name)}</b><small>${groupNames.length?safe(groupNames.join(' · ')):'No group'}</small></span><strong class="member-balance ${status}">${settled?'Settled':`${balance>0?'+':'−'}${money(Math.abs(balance))}`}</strong></article>`}).join('')||'<div class="empty-note">No trip members yet.</div>';
+  const canOpen=canViewMemberSummary();
+  host.innerHTML=members.map(user=>{const balance=balances.get(String(user.id))||0;const settled=Math.abs(balance)<=.05;const status=settled?'settled':balance>0?'owed':'owes';const groupNames=groups.filter(group=>group.members.map(String).includes(String(user.id))).map(group=>group.name);const avatar=user.avatar?`<img src="${safe(user.avatar)}" alt="">`:safe(user.name?.[0]?.toUpperCase()||'?');const tag=canOpen?'button':'article';return `<${tag} class="overview-member-row"${canOpen?` type="button" data-member-summary="${safe(user.id)}" aria-label="View budget summary for ${safe(user.name)}"`:''}><span class="overview-member-avatar ${user.avatar?'has-image':''}">${avatar}</span><span class="overview-member-copy"><b>${safe(user.name)}</b><small>${groupNames.length?safe(groupNames.join(' · ')):'No group'}</small></span><strong class="member-balance ${status}">${settled?'Settled':`${balance>0?'+':'−'}${money(Math.abs(balance))}`}</strong></${tag}>`}).join('')||'<div class="empty-note">No trip members yet.</div>';
 }
 function renderOverviewShowcase(items=forumData()){
   const host=$('#overview-showcase-content');if(!host)return;
