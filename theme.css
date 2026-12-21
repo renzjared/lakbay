@@ -1486,6 +1486,8 @@ h3 {
 .expense-amount-field{align-items:center;gap:9px}
 .expense-amount-field>span{color:var(--muted,#738074);font-weight:800}
 #expense-modal .expense-amount-field input{flex:1;min-width:0;min-height:42px;margin:0;padding:8px 0;border:0;background:transparent;color:inherit;font-size:15px;outline:none}
+.expense-amount-help{margin:6px 0 0;color:var(--muted,#738074);font-size:12px;line-height:1.4}
+.expense-adjustment-badge{display:block;margin-bottom:3px;color:var(--muted,#738074);font-size:11px;font-weight:800}
 .expense-split-heading{display:flex;align-items:center;gap:8px;margin:18px 0 7px;color:var(--ink,#334336);font-size:14px;font-weight:800}
 .expense-split-heading{justify-content:space-between}
 .expense-split-heading>span{display:flex;align-items:baseline;gap:8px}

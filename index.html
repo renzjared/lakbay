@@ -330,10 +330,11 @@
       <label class="expense-field-label" for="expense-title">Expense name</label>
       <input type="text" id="expense-title" placeholder="e.g. Dinner" autocomplete="off">
       <label class="expense-field-label" for="expense-amount">Amount</label>
-      <div class="expense-amount-field"><span>₱</span><input type="number" id="expense-amount" min="0.01" step="0.01" placeholder="0.00"></div>
-      <label class="expense-field-label" for="expense-payer">Paid by</label>
+      <div class="expense-amount-field"><span>₱</span><input type="number" id="expense-amount" step="0.01" placeholder="0.00" aria-describedby="expense-amount-help"></div>
+      <p id="expense-amount-help" class="expense-amount-help">Enter a negative amount to move a share to a sponsor.</p>
+      <label class="expense-field-label" for="expense-payer" id="expense-payer-label">Paid by</label>
       <select id="expense-payer"><!-- Injected via JS --></select>
-      <div class="expense-split-heading"><span>Split between <small>Equal shares</small></span><div class="expense-split-actions"><button type="button" id="expense-select-all" class="light-button">Add all</button><button type="button" id="expense-clear-all" class="light-button">Remove all</button></div></div>
+      <div class="expense-split-heading"><span><span id="expense-split-label">Split between</span> <small>Equal shares</small></span><div class="expense-split-actions"><button type="button" id="expense-select-all" class="light-button">Add all</button><button type="button" id="expense-clear-all" class="light-button">Remove all</button></div></div>
       <div id="expense-split-list" class="expense-split-list"><!-- Checkboxes injected via JS --></div>
       <div class="expense-modal-footer"><button id="save-expense-btn" class="action-button" type="button">Save expense</button></div>
     </div>

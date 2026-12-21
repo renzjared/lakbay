@@ -12,6 +12,8 @@ const DOM = {
   bg: document.getElementById('expense-backdrop'), modal: document.getElementById('expense-modal'),
   title: document.getElementById('expense-title'), amount: document.getElementById('expense-amount'),
   payer: document.getElementById('expense-payer'), splitList: document.getElementById('expense-split-list'),
+  payerLabel: document.getElementById('expense-payer-label'), splitLabel: document.getElementById('expense-split-label'),
+  amountHelp: document.getElementById('expense-amount-help'), modalTitle: document.getElementById('expense-modal-title'),
   selectAll: document.getElementById('expense-select-all'), clearAll: document.getElementById('expense-clear-all'),
   saveBtn: document.getElementById('save-expense-btn'), deleteBtn: document.getElementById('delete-expense-btn'),
   closeBtn: document.getElementById('close-expense-btn'), expensesList: document.getElementById('expenses-list'),
@@ -85,6 +87,8 @@ export async function renderSplitter() {
     card.className = 'expense-card p-4 mb-3 flex justify-between items-center';
     const payer = tripUsers.find(u => String(u.id) === String(exp.payer_id));
     const payerName = `${payer?.name || 'Someone'}${payer?.left ? ' (left)' : ''}`;
+    const isAdjustment = Number(exp.amount) < 0;
+    const creditedNames = (Array.isArray(exp.split_between) ? exp.split_between : []).map(id => tripUsers.find(user => String(user.id) === String(id))?.name || 'Trip member');
     const departedShares = (Array.isArray(exp.split_between) ? exp.split_between : []).map(id => tripUsers.find(user => String(user.id) === String(id))).filter(user => user?.left).map(user => user.name);
     
     card.innerHTML = `
@@ -92,12 +96,12 @@ export async function renderSplitter() {
         <div class="w-12 h-12 bg-purple-50 rounded-xl flex items-center justify-center text-xl font-bold text-[#ce82ff]">💸</div>
         <div>
           <h3 class="font-extrabold text-lg text-[#4b4b4b] leading-tight">${exp.title}</h3>
-          <p class="text-xs font-bold text-gray-400 mt-1">Paid by ${payerName}${departedShares.length ? ` · includes former member${departedShares.length > 1 ? 's' : ''}: ${departedShares.join(', ')}` : ''}</p>
+          <p class="text-xs font-bold text-gray-400 mt-1">${isAdjustment ? `Adjustment by ${payerName} · credits ${creditedNames.join(', ')}` : `Paid by ${payerName}`}${departedShares.length ? ` · includes former member${departedShares.length > 1 ? 's' : ''}: ${departedShares.join(', ')}` : ''}</p>
           ${exp.shopping_location ? `<p class="shopping-expense-detail">Shopping trip · ${exp.shopping_location}${Array.isArray(exp.shopping_items) && exp.shopping_items.length ? ` · ${exp.shopping_items.join(', ')}` : ''}</p>` : ''}
         </div>
       </div>
       <div class="text-right">
-        <span class="font-extrabold text-[#ce82ff] text-lg">${formatCurrency(exp.amount)}</span>
+        ${isAdjustment ? '<small class="expense-adjustment-badge">Adjustment</small>' : ''}<span class="font-extrabold text-[#ce82ff] text-lg">${formatCurrency(exp.amount)}</span>
       </div>
     `;
     if (canManageExpenses) {
@@ -178,6 +182,9 @@ export function initSplitter() {
   DOM.selectAll.onclick = () => { DOM.splitList.querySelectorAll('.split-checkbox').forEach(box => { box.checked = true; }); updateExpenseSaveState(); };
   DOM.clearAll.onclick = () => { DOM.splitList.querySelectorAll('.split-checkbox').forEach(box => { box.checked = false; }); updateExpenseSaveState(); };
   DOM.splitList.addEventListener('change', event => { if (event.target.matches('.split-checkbox')) updateExpenseSaveState(); });
+  DOM.title.addEventListener('input', updateExpenseSaveState);
+  DOM.amount.addEventListener('input', updateExpenseSaveState);
+  DOM.payer.addEventListener('change', updateExpenseSaveState);
   DOM.addBtn.onclick = async () => {
     if (activeUserRole === 'viewer') return;
     playClick(); editingExpenseId = null;
@@ -192,7 +199,7 @@ export function initSplitter() {
     if (editingExpenseId && activeUserRole !== 'owner') return alert('Only the trip owner can edit logged expenses.');
     const title = DOM.title.value.trim();
     const amount = parseFloat(DOM.amount.value);
-    if (!title || !amount || amount <= 0) return alert("Valid title and amount required.");
+    if (!title || !Number.isFinite(amount) || amount === 0 || !DOM.amount.validity.valid) return alert('Enter a title and a nonzero amount with up to two decimal places.');
     
     const payer_id = DOM.payer.value;
     const split_between = Array.from(document.querySelectorAll('.split-checkbox:checked')).map(cb => cb.value);
@@ -239,14 +246,22 @@ function populateUsers(selectedPayer = null, selectedSplitters = null) {
 
 function updateExpenseSaveState() {
   const hasSelectedPeople = !!DOM.splitList.querySelector('.split-checkbox:checked');
-  DOM.saveBtn.disabled = !hasSelectedPeople;
-  DOM.saveBtn.setAttribute('aria-disabled', String(!hasSelectedPeople));
-  DOM.saveBtn.title = hasSelectedPeople ? '' : 'Select at least one person to split this expense.';
+  const amount = DOM.amount.valueAsNumber, isAdjustment = Number.isFinite(amount) && amount < 0;
+  DOM.payerLabel.textContent = isAdjustment ? 'Sponsor or adjustment by' : 'Paid by';
+  DOM.splitLabel.textContent = isAdjustment ? 'Credit to' : 'Split between';
+  DOM.amountHelp.textContent = isAdjustment
+    ? 'This amount is charged to the sponsor and credited equally to the selected people.'
+    : 'Enter a negative amount to move a share to a sponsor.';
+  const canSave = hasSelectedPeople && !!DOM.title.value.trim() && !!DOM.payer.value && Number.isFinite(amount) && amount !== 0 && DOM.amount.validity.valid;
+  DOM.saveBtn.disabled = !canSave;
+  DOM.saveBtn.setAttribute('aria-disabled', String(!canSave));
+  DOM.saveBtn.title = canSave ? '' : 'Enter a name, a nonzero amount, and at least one person.';
 }
 
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }
 
 function openModal(id = null) {
+  DOM.modalTitle.textContent = id ? 'Edit expense' : 'Add expense';
   if (id) {
     if (activeUserRole !== 'owner') return;
     editingExpenseId = id; const exp = activeTrip.expenses.find(e => e.id === id);
